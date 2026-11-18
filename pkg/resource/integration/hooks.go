@@ -14,12 +14,17 @@
 package integration
 
 import (
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aws-controllers-k8s/runtime/pkg/compare"
+	ackrequeue "github.com/aws-controllers-k8s/runtime/pkg/requeue"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	svcsdk "github.com/aws/aws-sdk-go-v2/service/apigateway"
+	"github.com/aws/smithy-go"
 
 	svcapitypes "github.com/aws-controllers-k8s/apigateway-controller/apis/v1alpha1"
 	"github.com/aws-controllers-k8s/apigateway-controller/pkg/util/patch"
@@ -113,4 +118,22 @@ func customPreCompare(a, b *resource) {
 	} else if a.ko.Spec.TLSConfig != nil && b.ko.Spec.TLSConfig == nil {
 		b.ko.Spec.TLSConfig = &svcapitypes.TLSConfig{}
 	}
+}
+
+// requeueWaitMethod is how long to wait before retrying a PutIntegration that
+// failed because its method does not exist yet.
+const requeueWaitMethod = 10 * time.Second
+
+// requeueIfMethodNotFound returns a requeue error when PutIntegration failed
+// with NotFoundException, and nil otherwise. The requeue error does not wrap
+// the API error, since the terminal check unwraps it and would still fire.
+func requeueIfMethodNotFound(err error) error {
+	var apiErr smithy.APIError
+	if !errors.As(err, &apiErr) || apiErr.ErrorCode() != "NotFoundException" {
+		return nil
+	}
+	return ackrequeue.NeededAfter(
+		fmt.Errorf("waiting for the method: %s", apiErr.ErrorMessage()),
+		requeueWaitMethod,
+	)
 }

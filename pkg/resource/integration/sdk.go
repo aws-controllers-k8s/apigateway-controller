@@ -253,6 +253,10 @@ func (rm *resourceManager) sdkCreate(
 	var resp *svcsdk.PutIntegrationOutput
 	_ = resp
 	resp, err = rm.sdkapi.PutIntegration(ctx, input)
+	if rqErr := requeueIfMethodNotFound(err); rqErr != nil {
+		rm.metrics.RecordAPICall("CREATE", "PutIntegration", err)
+		return nil, rqErr
+	}
 	rm.metrics.RecordAPICall("CREATE", "PutIntegration", err)
 	if err != nil {
 		return nil, err

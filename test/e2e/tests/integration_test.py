@@ -78,7 +78,7 @@ def simple_integration(simple_resource, apigateway_client) -> Tuple[k8s.CustomRe
     apigateway_client.delete_method(**resource_query)
 
 
-def _create_integration(simple_resource, apigateway_client, template, http_method):
+def _create_integration(simple_resource, apigateway_client, template, http_method, exists_in_aws=False):
     integration_name = random_suffix_name('integration', 32)
 
     replacements = REPLACEMENT_VALUES.copy()
@@ -91,6 +91,10 @@ def _create_integration(simple_resource, apigateway_client, template, http_metho
     logging.debug(resource_data)
     resource_query = {**resource_query, 'httpMethod': http_method}
     apigateway_client.put_method(**resource_query, authorizationType='NONE')
+    if exists_in_aws:
+        apigateway_client.put_integration(
+            **resource_query, type='HTTP_PROXY', integrationHttpMethod=http_method,
+            uri=f'https://{integration_name}.com')
 
     ref = k8s.CustomResourceReference(
         CRD_GROUP, CRD_VERSION, INTEGRATION_RESOURCE_PLURAL,
@@ -121,6 +125,22 @@ def http_backend_method_integration(simple_resource, apigateway_client):
 def mock_integration(simple_resource, apigateway_client):
     ref, resource_query = _create_integration(
         simple_resource, apigateway_client, 'integration_mock', 'OPTIONS')
+    yield ref, resource_query
+    _delete_integration(ref, resource_query, apigateway_client)
+
+
+@pytest.fixture(scope='module')
+def minimal_integration(simple_resource, apigateway_client):
+    ref, resource_query = _create_integration(
+        simple_resource, apigateway_client, 'integration_minimal', 'DELETE')
+    yield ref, resource_query
+    _delete_integration(ref, resource_query, apigateway_client)
+
+
+@pytest.fixture(scope='module')
+def adopted_integration(simple_resource, apigateway_client):
+    ref, resource_query = _create_integration(
+        simple_resource, apigateway_client, 'integration_minimal_adopt', 'PATCH', exists_in_aws=True)
     yield ref, resource_query
     _delete_integration(ref, resource_query, apigateway_client)
 
@@ -159,6 +179,47 @@ class TestIntegrationHTTPMethod:
 
         _assert_synced(ref)
         assert get_integration()['requestTemplates'] == request_templates
+
+
+# Fields API Gateway fills in when PutIntegration omits them.
+SERVER_DEFAULTED_FIELDS = (
+    'cacheNamespace', 'connectionType', 'passthroughBehavior', 'responseTransferMode', 'timeoutInMillis',
+)
+
+
+@service_marker
+class TestIntegrationServerDefaults:
+    def test_spec_without_server_defaults(self, minimal_integration, apigateway_client):
+        (ref, resource_query) = minimal_integration
+        get_integration = partial(apigateway_client.get_integration, **resource_query)
+
+        _assert_synced(ref)
+        before = get_integration()
+
+        # Drop the values the controller wrote back after create, as a
+        # full-spec replace would.
+        k8s.patch_custom_resource(ref, {'spec': {field: None for field in SERVER_DEFAULTED_FIELDS}})
+        time.sleep(MODIFY_WAIT_AFTER_SECONDS)
+
+        _assert_synced(ref)
+        assert k8s.get_resource_condition(ref, condition.CONDITION_TYPE_TERMINAL) is None
+        after = get_integration()
+        assert {f: after.get(f) for f in SERVER_DEFAULTED_FIELDS} == {f: before.get(f) for f in SERVER_DEFAULTED_FIELDS}
+
+    def test_adopt_with_minimal_spec(self, adopted_integration, apigateway_client):
+        (ref, resource_query) = adopted_integration
+        get_integration = partial(apigateway_client.get_integration, **resource_query)
+
+        _assert_synced(ref)
+        assert k8s.get_resource_condition(ref, condition.CONDITION_TYPE_TERMINAL) is None
+
+        k8s.patch_custom_resource(ref, {'spec': {'timeoutInMillis': 2000}})
+        time.sleep(MODIFY_WAIT_AFTER_SECONDS)
+
+        _assert_synced(ref)
+        aws_resource = get_integration()
+        assert aws_resource['timeoutInMillis'] == 2000
+        assert aws_resource['passthroughBehavior'] == 'WHEN_NO_MATCH'
 
 
 @service_marker

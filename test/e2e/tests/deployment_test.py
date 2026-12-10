@@ -85,6 +85,61 @@ def simple_deployment(apigateway_client, simple_integration):
     assert deleted
 
 
+@pytest.fixture(scope='module')
+def deployment_before_integrations(apigateway_client):
+    # Own REST API, so the method without an integration breaks no other deployment.
+    rest_api_id = apigateway_client.create_rest_api(
+        name=random_suffix_name('deployment-ordering', 32))['id']
+    root_id = apigateway_client.get_resources(restApiId=rest_api_id)['items'][0]['id']
+    method_query = {'restApiId': rest_api_id, 'resourceId': root_id, 'httpMethod': 'GET'}
+    apigateway_client.put_method(**method_query, authorizationType='NONE')
+
+    deployment_name = random_suffix_name('deployment', 32)
+    replacements = REPLACEMENT_VALUES.copy()
+    replacements['DEPLOYMENT_NAME'] = deployment_name
+    replacements['REST_API_ID'] = rest_api_id
+
+    deployment_data = load_apigateway_resource(
+        'deployment_rest_api_id',
+        additional_replacements=replacements,
+    )
+
+    ref = k8s.CustomResourceReference(
+        CRD_GROUP, CRD_VERSION, RESOURCE_RESOURCE_PLURAL,
+        deployment_name, namespace='default',
+    )
+    k8s.create_custom_resource(ref, deployment_data)
+    cr = k8s.wait_resource_consumed_by_controller(ref, wait_periods=30)
+    assert cr is not None
+
+    yield ref, method_query
+
+    _, deleted = k8s.delete_custom_resource(ref, 10, 60)
+    assert deleted
+    apigateway_client.delete_rest_api(restApiId=rest_api_id)
+
+
+@service_marker
+class TestDeploymentCreateOrdering:
+    def test_deployment_before_integrations(self, deployment_before_integrations, apigateway_client):
+        (ref, method_query) = deployment_before_integrations
+
+        assert k8s.wait_on_condition(
+            ref, condition.CONDITION_TYPE_RECOVERABLE, "True", wait_periods=10)
+        assert k8s.get_resource_condition(ref, condition.CONDITION_TYPE_TERMINAL) is None
+
+        apigateway_client.put_integration(
+            **method_query, type='MOCK',
+            requestTemplates={'application/json': '{"statusCode": 200}'})
+
+        assert k8s.wait_on_condition(
+            ref, condition.CONDITION_TYPE_RESOURCE_SYNCED, "True", wait_periods=10)
+        cr = k8s.get_resource(ref)
+        assert safe_get(partial(
+            apigateway_client.get_deployment,
+            restApiId=method_query['restApiId'], deploymentId=cr['status']['id'])) is not None
+
+
 @service_marker
 @pytest.mark.canary
 class TestDeployment:

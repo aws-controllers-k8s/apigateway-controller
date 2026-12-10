@@ -125,6 +125,33 @@ def mock_integration(simple_resource, apigateway_client):
     _delete_integration(ref, resource_query, apigateway_client)
 
 
+@pytest.fixture(scope='module')
+def integration_before_method(simple_resource, apigateway_client):
+    integration_name = random_suffix_name('integration', 32)
+
+    replacements = REPLACEMENT_VALUES.copy()
+    replacements['INTEGRATION_NAME'] = integration_name
+    (_, resource_cr, rest_api_cr, resource_query) = simple_resource
+    replacements['REST_API_REF_NAME'] = rest_api_cr['metadata']['name']
+    replacements['RESOURCE_REF_NAME'] = resource_cr['metadata']['name']
+
+    resource_data = load_apigateway_resource('integration_before_method', additional_replacements=replacements)
+    resource_query = {**resource_query, 'httpMethod': 'HEAD'}
+
+    # No put_method here: the test creates the method after the Integration.
+    ref = k8s.CustomResourceReference(
+        CRD_GROUP, CRD_VERSION, INTEGRATION_RESOURCE_PLURAL,
+        integration_name, namespace='default',
+    )
+    k8s.create_custom_resource(ref, resource_data)
+    cr = k8s.wait_resource_consumed_by_controller(ref, wait_periods=60)
+    assert cr is not None
+
+    yield ref, resource_query
+
+    _delete_integration(ref, resource_query, apigateway_client)
+
+
 def _assert_synced(ref):
     assert k8s.wait_on_condition(
         ref, condition.CONDITION_TYPE_RESOURCE_SYNCED, "True", wait_periods=10)
@@ -159,6 +186,21 @@ class TestIntegrationHTTPMethod:
 
         _assert_synced(ref)
         assert get_integration()['requestTemplates'] == request_templates
+
+
+@service_marker
+class TestIntegrationCreateOrdering:
+    def test_integration_before_method(self, integration_before_method, apigateway_client):
+        (ref, resource_query) = integration_before_method
+
+        assert k8s.wait_on_condition(
+            ref, condition.CONDITION_TYPE_RECOVERABLE, "True", wait_periods=10)
+        assert k8s.get_resource_condition(ref, condition.CONDITION_TYPE_TERMINAL) is None
+
+        apigateway_client.put_method(**resource_query, authorizationType='NONE')
+
+        _assert_synced(ref)
+        assert safe_get(partial(apigateway_client.get_integration, **resource_query)) is not None
 
 
 @service_marker

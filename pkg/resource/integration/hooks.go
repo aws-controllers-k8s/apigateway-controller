@@ -98,6 +98,24 @@ func customPreCompare(a, b *resource) {
 		strings.EqualFold(*a.ko.Spec.IntegrationHTTPMethod, *b.ko.Spec.IntegrationHTTPMethod) {
 		b.ko.Spec.IntegrationHTTPMethod = a.ko.Spec.IntegrationHTTPMethod
 	}
+	// API Gateway fills these in when they are omitted, and UpdateIntegration
+	// rejects a valueless replace for each of them, so an unset desired value
+	// is left unmanaged.
+	if a.ko.Spec.CacheNamespace == nil {
+		b.ko.Spec.CacheNamespace = nil
+	}
+	if a.ko.Spec.ConnectionType == nil {
+		b.ko.Spec.ConnectionType = nil
+	}
+	if a.ko.Spec.PassthroughBehavior == nil {
+		b.ko.Spec.PassthroughBehavior = nil
+	}
+	if a.ko.Spec.ResponseTransferMode == nil {
+		b.ko.Spec.ResponseTransferMode = nil
+	}
+	if a.ko.Spec.TimeoutInMillis == nil {
+		b.ko.Spec.TimeoutInMillis = nil
+	}
 	if a.ko.Spec.RequestTemplates == nil && b.ko.Spec.RequestTemplates != nil {
 		a.ko.Spec.RequestTemplates = map[string]*string{}
 	} else if a.ko.Spec.RequestTemplates != nil && b.ko.Spec.RequestTemplates == nil {

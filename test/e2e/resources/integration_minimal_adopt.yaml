@@ -1,0 +1,17 @@
+apiVersion: apigateway.services.k8s.aws/v1alpha1
+kind: Integration
+metadata:
+  name: $INTEGRATION_NAME
+  annotations:
+    services.k8s.aws/adoption-policy: adopt-or-create
+spec:
+  restAPIRef:
+    from:
+      name: $REST_API_REF_NAME
+  resourceRef:
+    from:
+      name: $RESOURCE_REF_NAME
+  httpMethod: PATCH
+  integrationHTTPMethod: PATCH
+  type: HTTP_PROXY
+  uri: https://$INTEGRATION_NAME.com

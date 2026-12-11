@@ -102,3 +102,54 @@ func TestUpdateIntegrationInput(t *testing.T) {
 		})
 	}
 }
+
+func TestNewResourceDeltaServerDefaults(t *testing.T) {
+	// What GetIntegration returns for an HTTP_PROXY integration created with
+	// none of the server-defaulted fields set.
+	serverDefaulted := svcapitypes.IntegrationSpec{
+		Type:                 aws.String("HTTP_PROXY"),
+		URI:                  aws.String("https://example.com/"),
+		CacheNamespace:       aws.String("abc123"),
+		ConnectionType:       aws.String("INTERNET"),
+		PassthroughBehavior:  aws.String("WHEN_NO_MATCH"),
+		ResponseTransferMode: aws.String("BUFFERED"),
+		TimeoutInMillis:      aws.Int64(29000),
+	}
+
+	for _, tt := range []struct {
+		description string
+		desired     svcapitypes.IntegrationSpec
+		expected    []string
+	}{
+		{
+			description: "unset server-defaulted fields are not drift",
+			desired: svcapitypes.IntegrationSpec{
+				Type: aws.String("HTTP_PROXY"),
+				URI:  aws.String("https://example.com/"),
+			},
+			expected: nil,
+		},
+		{
+			description: "a set server-defaulted field that differs is drift",
+			desired: svcapitypes.IntegrationSpec{
+				Type:            aws.String("HTTP_PROXY"),
+				URI:             aws.String("https://example.com/"),
+				TimeoutInMillis: aws.Int64(10000),
+			},
+			expected: []string{"Spec.TimeoutInMillis"},
+		},
+	} {
+		t.Run(tt.description, func(t *testing.T) {
+			latestSpec := serverDefaulted
+			desired := &resource{ko: &svcapitypes.Integration{Spec: tt.desired}}
+			latest := &resource{ko: &svcapitypes.Integration{Spec: latestSpec}}
+
+			delta := newResourceDelta(desired, latest)
+
+			assert.Len(t, delta.Differences, len(tt.expected))
+			for _, p := range tt.expected {
+				assert.True(t, delta.DifferentAt(p), p)
+			}
+		})
+	}
+}

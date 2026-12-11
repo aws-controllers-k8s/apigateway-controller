@@ -14,12 +14,17 @@
 package integration
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/aws-controllers-k8s/runtime/pkg/compare"
+	ackerr "github.com/aws-controllers-k8s/runtime/pkg/errors"
+	ackrequeue "github.com/aws-controllers-k8s/runtime/pkg/requeue"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	svcsdk "github.com/aws/aws-sdk-go-v2/service/apigateway"
 	apigatewaytypes "github.com/aws/aws-sdk-go-v2/service/apigateway/types"
+	"github.com/aws/smithy-go"
 	"github.com/stretchr/testify/assert"
 
 	svcapitypes "github.com/aws-controllers-k8s/apigateway-controller/apis/v1alpha1"
@@ -99,6 +104,40 @@ func TestUpdateIntegrationInput(t *testing.T) {
 			updateIntegrationInput(desired, latest, input, delta)
 
 			assert.Equal(t, tt.expectedPatchOps, input.PatchOperations)
+		})
+	}
+}
+
+func TestRequeueIfMethodNotFound(t *testing.T) {
+	methodMissing := &smithy.GenericAPIError{Code: "NotFoundException", Message: "Invalid Method identifier specified"}
+
+	tests := []struct {
+		name    string
+		err     error
+		requeue bool
+	}{
+		{"nil", nil, false},
+		{"method missing", methodMissing, true},
+		{"method missing, wrapped", fmt.Errorf("create: %w", methodMissing), true},
+		{"bad request", &smithy.GenericAPIError{Code: "BadRequestException", Message: "Invalid ResponseTransferMode specified."}, false},
+		{"throttled", &smithy.GenericAPIError{Code: "TooManyRequestsException", Message: "Too Many Requests"}, false},
+		{"not an API error", errors.New("boom"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := requeueIfMethodNotFound(tt.err)
+			if !tt.requeue {
+				assert.Nil(t, got)
+				return
+			}
+			var rq *ackrequeue.RequeueNeededAfter
+			assert.True(t, errors.As(got, &rq))
+			assert.Equal(t, requeueWaitMethod, rq.Duration())
+			// Must not unwrap to the API error, or the terminal check still fires.
+			_, isAWS := ackerr.AWSError(got)
+			assert.False(t, isAWS)
+			var apiErr smithy.APIError
+			assert.False(t, errors.As(got, &apiErr))
 		})
 	}
 }

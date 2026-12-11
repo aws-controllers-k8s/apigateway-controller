@@ -223,6 +223,8 @@ resources:
     tags:
       ignore: true
     hooks:
+      sdk_create_post_request:
+        template_path: hooks/integration/sdk_create_post_request.go.tpl
       sdk_read_one_post_set_output:
         template_path: hooks/integration/sdk_read_one_post_set_output.go.tpl
       sdk_update_post_build_request:
@@ -421,6 +423,8 @@ resources:
           input_fields:
             DeploymentId: Id
     hooks:
+      sdk_create_post_request:
+        template_path: hooks/deployment/sdk_create_post_request.go.tpl
       sdk_update_post_build_request:
         template_path: hooks/deployment/sdk_update_post_build_request.go.tpl
     exceptions:

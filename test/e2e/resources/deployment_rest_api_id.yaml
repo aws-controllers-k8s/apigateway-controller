@@ -1,0 +1,7 @@
+apiVersion: apigateway.services.k8s.aws/v1alpha1
+kind: Deployment
+metadata:
+  name: $DEPLOYMENT_NAME
+spec:
+  restAPIID: $REST_API_ID
+  description: "Test deployment created before its integrations"

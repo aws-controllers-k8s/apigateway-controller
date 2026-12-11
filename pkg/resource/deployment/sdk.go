@@ -175,6 +175,10 @@ func (rm *resourceManager) sdkCreate(
 	var resp *svcsdk.CreateDeploymentOutput
 	_ = resp
 	resp, err = rm.sdkapi.CreateDeployment(ctx, input)
+	if rqErr := requeueIfIntegrationsNotReady(err); rqErr != nil {
+		rm.metrics.RecordAPICall("CREATE", "CreateDeployment", err)
+		return nil, rqErr
+	}
 	rm.metrics.RecordAPICall("CREATE", "CreateDeployment", err)
 	if err != nil {
 		return nil, err

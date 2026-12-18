@@ -125,11 +125,14 @@ func customPreCompare(a, b *resource) {
 const requeueWaitMethod = 10 * time.Second
 
 // requeueIfMethodNotFound returns a requeue error when PutIntegration failed
-// with NotFoundException, and nil otherwise. The requeue error does not wrap
-// the API error, since the terminal check unwraps it and would still fire.
+// with "Invalid Method identifier specified", and nil otherwise. The requeue
+// error does not wrap the API error, since the terminal check unwraps it and
+// would still fire.
 func requeueIfMethodNotFound(err error) error {
 	var apiErr smithy.APIError
-	if !errors.As(err, &apiErr) || apiErr.ErrorCode() != "NotFoundException" {
+	if !errors.As(err, &apiErr) ||
+		apiErr.ErrorCode() != "NotFoundException" ||
+		!strings.Contains(apiErr.ErrorMessage(), "Invalid Method identifier specified") {
 		return nil
 	}
 	return ackrequeue.NeededAfter(

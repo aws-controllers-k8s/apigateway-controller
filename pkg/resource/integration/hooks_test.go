@@ -119,6 +119,7 @@ func TestRequeueIfMethodNotFound(t *testing.T) {
 		{"nil", nil, false},
 		{"method missing", methodMissing, true},
 		{"method missing, wrapped", fmt.Errorf("create: %w", methodMissing), true},
+		{"resource missing", &smithy.GenericAPIError{Code: "NotFoundException", Message: "Invalid Resource identifier specified"}, false},
 		{"bad request", &smithy.GenericAPIError{Code: "BadRequestException", Message: "Invalid ResponseTransferMode specified."}, false},
 		{"throttled", &smithy.GenericAPIError{Code: "TooManyRequestsException", Message: "Too Many Requests"}, false},
 		{"not an API error", errors.New("boom"), false},

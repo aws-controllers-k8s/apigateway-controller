@@ -14,10 +14,12 @@
 package stage
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/aws-controllers-k8s/runtime/pkg/compare"
+	ackerr "github.com/aws-controllers-k8s/runtime/pkg/errors"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	svcsdk "github.com/aws/aws-sdk-go-v2/service/apigateway"
 
@@ -39,6 +41,9 @@ func updateStageInput(desired, latest *resource, input *svcsdk.UpdateStageInput,
 	desiredSpec := desired.ko.Spec
 
 	var patchSet patch.Set
+	if delta.DifferentAt("Spec.AccessLogSettings") {
+		updateAccessLogSettings(desiredSpec, &patchSet)
+	}
 	if delta.DifferentAt("Spec.CacheClusterEnabled") {
 		var val *string
 		if desiredSpec.CacheClusterEnabled != nil {
@@ -72,6 +77,29 @@ func updateStageInput(desired, latest *resource, input *svcsdk.UpdateStageInput,
 		patchSet.Replace("/tracingEnabled", val)
 	}
 	input.PatchOperations = patchSet.GetPatchOperations()
+}
+
+// validateAccessLogSettings returns a terminal error when access log settings
+// lack a destination or a format, or leave one empty, since UpdateStage needs
+// both. The CRD rejects such settings too; this covers CRDs without the rule.
+func validateAccessLogSettings(settings *svcapitypes.AccessLogSettings) error {
+	if settings == nil || (aws.ToString(settings.DestinationARN) != "" && aws.ToString(settings.Format) != "") {
+		return nil
+	}
+	return ackerr.NewTerminalError(errors.New("accessLogSettings needs both destinationARN and format"))
+}
+
+// updateAccessLogSettings adds patch operations for the access log settings,
+// removing them when the desired spec has none.
+func updateAccessLogSettings(desiredSpec svcapitypes.StageSpec, patchSet *patch.Set) {
+	const rootKey = "/accessLogSettings"
+	settings := desiredSpec.AccessLogSettings
+	if settings == nil {
+		patchSet.Remove(rootKey, nil)
+		return
+	}
+	patchSet.Replace(rootKey+"/destinationArn", settings.DestinationARN)
+	patchSet.Replace(rootKey+"/format", settings.Format)
 }
 
 func updateCanarySettings(delta *compare.Delta, desiredSpec, latestSpec svcapitypes.StageSpec, patchSet *patch.Set) {

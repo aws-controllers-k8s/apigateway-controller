@@ -1,0 +1,14 @@
+resources:
+  Stage:
+    fields:
+      AccessLogSettings:
+        # The +kubebuilder line is a CRD validation rule, not documentation.
+        append: |
+          Both destinationARN and format are required. Removing accessLogSettings
+          from the spec turns off access logging for the stage, including access
+          logging that was set up outside the controller. For a CloudWatch Logs
+          log group, use the ARN without the trailing ":*".
+          +kubebuilder:validation:XValidation:rule="has(self.destinationARN) && size(self.destinationARN) > 0 && has(self.format) && size(self.format) > 0",message="accessLogSettings needs both destinationARN and format"
+      ObservedAccessLogSettings:
+        append: |
+          Read-only copy of the access log settings that AWS reports for the stage.

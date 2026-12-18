@@ -43,6 +43,24 @@ func newResourceDelta(
 	}
 	customPreCompare(a, b)
 
+	if ackcompare.HasNilDifference(a.ko.Spec.AccessLogSettings, b.ko.Spec.AccessLogSettings) {
+		delta.Add("Spec.AccessLogSettings", a.ko.Spec.AccessLogSettings, b.ko.Spec.AccessLogSettings)
+	} else if a.ko.Spec.AccessLogSettings != nil && b.ko.Spec.AccessLogSettings != nil {
+		if ackcompare.HasNilDifference(a.ko.Spec.AccessLogSettings.DestinationARN, b.ko.Spec.AccessLogSettings.DestinationARN) {
+			delta.Add("Spec.AccessLogSettings.DestinationARN", a.ko.Spec.AccessLogSettings.DestinationARN, b.ko.Spec.AccessLogSettings.DestinationARN)
+		} else if a.ko.Spec.AccessLogSettings.DestinationARN != nil && b.ko.Spec.AccessLogSettings.DestinationARN != nil {
+			if *a.ko.Spec.AccessLogSettings.DestinationARN != *b.ko.Spec.AccessLogSettings.DestinationARN {
+				delta.Add("Spec.AccessLogSettings.DestinationARN", a.ko.Spec.AccessLogSettings.DestinationARN, b.ko.Spec.AccessLogSettings.DestinationARN)
+			}
+		}
+		if ackcompare.HasNilDifference(a.ko.Spec.AccessLogSettings.Format, b.ko.Spec.AccessLogSettings.Format) {
+			delta.Add("Spec.AccessLogSettings.Format", a.ko.Spec.AccessLogSettings.Format, b.ko.Spec.AccessLogSettings.Format)
+		} else if a.ko.Spec.AccessLogSettings.Format != nil && b.ko.Spec.AccessLogSettings.Format != nil {
+			if *a.ko.Spec.AccessLogSettings.Format != *b.ko.Spec.AccessLogSettings.Format {
+				delta.Add("Spec.AccessLogSettings.Format", a.ko.Spec.AccessLogSettings.Format, b.ko.Spec.AccessLogSettings.Format)
+			}
+		}
+	}
 	if ackcompare.HasNilDifference(a.ko.Spec.CacheClusterEnabled, b.ko.Spec.CacheClusterEnabled) {
 		delta.Add("Spec.CacheClusterEnabled", a.ko.Spec.CacheClusterEnabled, b.ko.Spec.CacheClusterEnabled)
 	} else if a.ko.Spec.CacheClusterEnabled != nil && b.ko.Spec.CacheClusterEnabled != nil {

@@ -43,6 +43,24 @@ spec:
               Represents a unique identifier for a version of a deployed RestApi that is
               callable by users.
             properties:
+              accessLogSettings:
+                description: |-
+                  Settings for logging access in this stage.
+
+                  Both destinationARN and format are required. Removing accessLogSettings
+                  from the spec turns off access logging for the stage, including access
+                  logging that was set up outside the controller. For a CloudWatch Logs
+                  log group, use the ARN without the trailing ":*".
+                properties:
+                  destinationARN:
+                    type: string
+                  format:
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: accessLogSettings needs both destinationARN and format
+                  rule: has(self.destinationARN) && size(self.destinationARN) > 0
+                    && has(self.format) && size(self.format) > 0
               cacheClusterEnabled:
                 description: Whether cache clustering is enabled for the stage.
                 type: boolean
@@ -150,7 +168,10 @@ spec:
             description: StageStatus defines the observed state of Stage
             properties:
               accessLogSettings:
-                description: Settings for logging access in this stage.
+                description: |-
+                  Settings for logging access in this stage.
+
+                  Read-only copy of the access log settings that AWS reports for the stage.
                 properties:
                   destinationARN:
                     type: string

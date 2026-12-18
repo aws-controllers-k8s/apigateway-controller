@@ -1,0 +1,13 @@
+apiVersion: apigateway.services.k8s.aws/v1alpha1
+kind: Stage
+metadata:
+  name: $STAGE_NAME
+spec:
+  restAPIRef:
+    from:
+      name: $REST_API_REF_NAME
+  stageName: $STAGE_NAME
+  deploymentID: $DEPLOYMENT_ID
+  accessLogSettings:
+    destinationARN: $ACCESS_LOG_DESTINATION_ARN
+    format: '{"requestId":"$context.requestId","status":"$context.status"}'

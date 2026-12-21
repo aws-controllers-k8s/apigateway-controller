@@ -26,6 +26,14 @@ import (
 // callable by users.
 type StageSpec struct {
 
+	// Settings for logging access in this stage.
+	//
+	// Both destinationARN and format are required. Removing accessLogSettings
+	// from the spec turns off access logging for the stage, including access
+	// logging that was set up outside the controller. For a CloudWatch Logs
+	// log group, use the ARN without the trailing ":*".
+	// +kubebuilder:validation:XValidation:rule="has(self.destinationARN) && size(self.destinationARN) > 0 && has(self.format) && size(self.format) > 0",message="accessLogSettings needs both destinationARN and format"
+	AccessLogSettings *AccessLogSettings `json:"accessLogSettings,omitempty"`
 	// Whether cache clustering is enabled for the stage.
 	CacheClusterEnabled *bool `json:"cacheClusterEnabled,omitempty"`
 	// The stage's cache capacity in GB. For more information about choosing a cache
@@ -74,9 +82,6 @@ type StageStatus struct {
 	// resource
 	// +kubebuilder:validation:Optional
 	Conditions []*ackv1alpha1.Condition `json:"conditions"`
-	// Settings for logging access in this stage.
-	// +kubebuilder:validation:Optional
-	AccessLogSettings *AccessLogSettings `json:"accessLogSettings,omitempty"`
 	// The status of the cache cluster for the stage, if enabled.
 	// +kubebuilder:validation:Optional
 	CacheClusterStatus *string `json:"cacheClusterStatus,omitempty"`
@@ -95,6 +100,11 @@ type StageStatus struct {
 	// the stage.
 	// +kubebuilder:validation:Optional
 	MethodSettings map[string]*MethodSetting `json:"methodSettings,omitempty"`
+	// Settings for logging access in this stage.
+	//
+	// Read-only copy of the access log settings that AWS reports for the stage.
+	// +kubebuilder:validation:Optional
+	ObservedAccessLogSettings *AccessLogSettings `json:"accessLogSettings,omitempty"`
 	// The ARN of the WebAcl associated with the Stage.
 	// +kubebuilder:validation:Optional
 	WebACLARN *string `json:"webACLARN,omitempty"`

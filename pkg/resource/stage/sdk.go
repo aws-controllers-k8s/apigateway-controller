@@ -98,9 +98,9 @@ func (rm *resourceManager) sdkFind(
 		if resp.AccessLogSettings.Format != nil {
 			f0.Format = resp.AccessLogSettings.Format
 		}
-		ko.Status.AccessLogSettings = f0
+		ko.Spec.AccessLogSettings = f0
 	} else {
-		ko.Status.AccessLogSettings = nil
+		ko.Spec.AccessLogSettings = nil
 	}
 	ko.Spec.CacheClusterEnabled = &resp.CacheClusterEnabled
 	if resp.CacheClusterSize != "" {
@@ -206,6 +206,7 @@ func (rm *resourceManager) sdkFind(
 	}
 
 	rm.setStatusDefaults(ko)
+	ko.Status.ObservedAccessLogSettings = ko.Spec.AccessLogSettings.DeepCopy()
 	return &resource{ko}, nil
 }
 
@@ -248,6 +249,10 @@ func (rm *resourceManager) sdkCreate(
 	defer func() {
 		exit(err)
 	}()
+	if err := validateAccessLogSettings(desired.ko.Spec.AccessLogSettings); err != nil {
+		return nil, err
+	}
+
 	input, err := rm.newCreateRequestPayload(ctx, desired)
 	if err != nil {
 		return nil, err
@@ -264,18 +269,6 @@ func (rm *resourceManager) sdkCreate(
 	// the original Kubernetes object we passed to the function
 	ko := desired.ko.DeepCopy()
 
-	if resp.AccessLogSettings != nil {
-		f0 := &svcapitypes.AccessLogSettings{}
-		if resp.AccessLogSettings.DestinationArn != nil {
-			f0.DestinationARN = resp.AccessLogSettings.DestinationArn
-		}
-		if resp.AccessLogSettings.Format != nil {
-			f0.Format = resp.AccessLogSettings.Format
-		}
-		ko.Status.AccessLogSettings = f0
-	} else {
-		ko.Status.AccessLogSettings = nil
-	}
 	ko.Spec.CacheClusterEnabled = &resp.CacheClusterEnabled
 	if resp.CacheClusterSize != "" {
 		ko.Spec.CacheClusterSize = aws.String(string(resp.CacheClusterSize))
@@ -393,6 +386,12 @@ func (rm *resourceManager) sdkCreate(
 			}
 		}
 	}()
+	if desired.ko.Spec.AccessLogSettings != nil {
+		// CreateStage cannot set access log settings; the update path applies
+		// them on the next reconcile.
+		ackcondition.SetSynced(&resource{ko}, corev1.ConditionFalse, nil, nil)
+	}
+
 	return &resource{ko}, nil
 }
 
@@ -467,6 +466,11 @@ func (rm *resourceManager) sdkUpdate(
 	defer func() {
 		exit(err)
 	}()
+	if delta.DifferentAt("Spec.AccessLogSettings") {
+		if err := validateAccessLogSettings(desired.ko.Spec.AccessLogSettings); err != nil {
+			return nil, err
+		}
+	}
 	if delta.DifferentAt("Spec.Tags") {
 		resourceARN := arnForResource(desired.ko, string(rm.awsPartition))
 		if err := syncTags(ctx, rm.sdkapi, rm.metrics, resourceARN, desired.ko.Spec.Tags, latest.ko.Spec.Tags); err != nil {
@@ -502,9 +506,9 @@ func (rm *resourceManager) sdkUpdate(
 		if resp.AccessLogSettings.Format != nil {
 			f0.Format = resp.AccessLogSettings.Format
 		}
-		ko.Status.AccessLogSettings = f0
+		ko.Spec.AccessLogSettings = f0
 	} else {
-		ko.Status.AccessLogSettings = nil
+		ko.Spec.AccessLogSettings = nil
 	}
 	ko.Spec.CacheClusterEnabled = &resp.CacheClusterEnabled
 	if resp.CacheClusterSize != "" {
@@ -610,6 +614,7 @@ func (rm *resourceManager) sdkUpdate(
 	}
 
 	rm.setStatusDefaults(ko)
+	ko.Status.ObservedAccessLogSettings = ko.Spec.AccessLogSettings.DeepCopy()
 	return &resource{ko}, nil
 }
 

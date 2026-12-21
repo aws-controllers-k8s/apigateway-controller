@@ -235,10 +235,27 @@ resources:
         - ConflictException
         - NotFoundException
         - InvalidParameter
-  # Fields AccessLogSettings and ClientCertificateId are not in the Create API. Support for them will be added based on
-  # customer interest.
+  # Field ClientCertificateId is not in the Create API. Support for it will be added based on customer interest.
   Stage:
     fields:
+      # Not in CreateStage; set through UpdateStage after the stage exists.
+      AccessLogSettings:
+        from:
+          operation: GetStage
+          path: AccessLogSettings
+        # The CreateStage response carries no access log settings, which
+        # would wipe the desired value.
+        set:
+          - method: Create
+            ignore: true
+      # Keeps status.accessLogSettings, which existed before the field moved
+      # to the spec.
+      ObservedAccessLogSettings:
+        is_read_only: true
+        from:
+          operation: GetStage
+          path: AccessLogSettings
+        go_tag: json:"accessLogSettings,omitempty"
       RestAPIID:
         references:
           resource: RestAPI
@@ -259,6 +276,14 @@ resources:
             - AVAILABLE
             - NOT_AVAILABLE
     hooks:
+      sdk_create_pre_build_request:
+        template_path: hooks/stage/sdk_create_pre_build_request.go.tpl
+      sdk_create_post_set_output:
+        template_path: hooks/stage/sdk_create_post_set_output.go.tpl
+      sdk_read_one_post_set_output:
+        code: ko.Status.ObservedAccessLogSettings = ko.Spec.AccessLogSettings.DeepCopy()
+      sdk_update_post_set_output:
+        code: ko.Status.ObservedAccessLogSettings = ko.Spec.AccessLogSettings.DeepCopy()
       sdk_update_pre_build_request:
         template_path: hooks/stage/sdk_update_pre_build_request.go.tpl
       sdk_update_post_build_request:

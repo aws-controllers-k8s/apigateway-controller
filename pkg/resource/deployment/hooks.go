@@ -14,8 +14,15 @@
 package deployment
 
 import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
 	"github.com/aws-controllers-k8s/runtime/pkg/compare"
+	ackrequeue "github.com/aws-controllers-k8s/runtime/pkg/requeue"
 	svcsdk "github.com/aws/aws-sdk-go-v2/service/apigateway"
+	"github.com/aws/smithy-go"
 
 	"github.com/aws-controllers-k8s/apigateway-controller/pkg/util/patch"
 )
@@ -29,4 +36,25 @@ func updateDeploymentInput(desired *resource, input *svcsdk.UpdateDeploymentInpu
 	}
 
 	input.PatchOperations = patchSet.GetPatchOperations()
+}
+
+// requeueWaitIntegrations is how long to wait before retrying a
+// CreateDeployment while some methods have no integration yet.
+const requeueWaitIntegrations = 15 * time.Second
+
+// requeueIfIntegrationsNotReady returns a requeue error when CreateDeployment
+// failed with "No integration defined for method", and nil otherwise. The
+// requeue error does not wrap the API error, since the terminal check unwraps
+// it and would still fire.
+func requeueIfIntegrationsNotReady(err error) error {
+	var apiErr smithy.APIError
+	if !errors.As(err, &apiErr) ||
+		apiErr.ErrorCode() != "BadRequestException" ||
+		!strings.Contains(apiErr.ErrorMessage(), "No integration defined for method") {
+		return nil
+	}
+	return ackrequeue.NeededAfter(
+		fmt.Errorf("waiting for the API's integrations: %s", apiErr.ErrorMessage()),
+		requeueWaitIntegrations,
+	)
 }

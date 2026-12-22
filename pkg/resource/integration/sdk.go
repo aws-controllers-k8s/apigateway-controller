@@ -257,6 +257,7 @@ func (rm *resourceManager) sdkCreate(
 		rm.metrics.RecordAPICall("CREATE", "PutIntegration", err)
 		return nil, rqErr
 	}
+
 	rm.metrics.RecordAPICall("CREATE", "PutIntegration", err)
 	if err != nil {
 		return nil, err

@@ -179,6 +179,7 @@ func (rm *resourceManager) sdkCreate(
 		rm.metrics.RecordAPICall("CREATE", "CreateDeployment", err)
 		return nil, rqErr
 	}
+
 	rm.metrics.RecordAPICall("CREATE", "CreateDeployment", err)
 	if err != nil {
 		return nil, err
